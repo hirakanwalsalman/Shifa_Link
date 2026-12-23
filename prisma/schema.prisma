@@ -1,0 +1,771 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model User {
+  id                      String                   @id @default(uuid())
+  email                   String                   @unique
+  passwordHash            String?
+  emailVerifiedAt         DateTime?
+  status                  UserStatus               @default(ACTIVE)
+  createdAt               DateTime                 @default(now())
+  updatedAt               DateTime                 @updatedAt
+  auditEvents             AuditEvent[]
+  consents                ConsentRecord[]
+  doctorProfile           DoctorProfile?
+  emailVerificationTokens EmailVerificationToken[]
+  uploadedFiles           FileObject[]
+  notifications           Notification[]
+  orgMemberships          OrganizationMember[]
+  patientProfile          PatientProfile?
+  preferences             UserPreference?
+  userRoles               UserRole[]
+
+  @@map("users")
+}
+
+
+
+
+
+model EmailVerificationToken {
+  id         String    @id @default(uuid())
+  userId     String
+  tokenHash  String    @unique
+  expiresAt  DateTime
+  consumedAt DateTime?
+  createdAt  DateTime  @default(now())
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("email_verification_tokens")
+}
+
+
+
+model Role {
+  id          Int        @id @default(autoincrement())
+  name        String     @unique
+  description String?
+  userRoles   UserRole[]
+
+  @@map("roles")
+}
+
+
+
+model UserRole {
+  id             String        @id @default(uuid())
+  userId         String
+  roleId         Int
+  organizationId String?
+  assignedAt     DateTime      @default(now())
+  assignedBy     String?
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  role           Role          @relation(fields: [roleId], references: [id])
+  user           User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, roleId, organizationId])
+  @@index([userId])
+  @@index([roleId])
+  @@index([organizationId])
+  @@map("user_roles")
+}
+
+
+
+model Organization {
+  id                         String                      @id @default(uuid())
+  name                       String
+  type                       OrgType
+  status                     OrgStatus                   @default(ACTIVE)
+  createdAt                  DateTime                    @default(now())
+  updatedAt                  DateTime                    @updatedAt
+  appointments               Appointment[]
+  auditEvents                AuditEvent[]
+  diagnosticBookings         DiagnosticBooking[]
+  diagnosticServiceLocations DiagnosticServiceLocation[]
+  diagnosticLocations        DiagnosticLocation[]
+  doctorLocations            DoctorLocation[]
+  members                    OrganizationMember[]
+  userRoles                  UserRole[]
+
+  @@map("organizations")
+}
+
+
+
+model OrganizationMember {
+  id             String       @id @default(uuid())
+  organizationId String
+  userId         String
+  membershipRole String
+  status         String       @default("ACTIVE")
+  joinedAt       DateTime     @default(now())
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, userId])
+  @@index([organizationId])
+  @@index([userId])
+  @@map("organization_members")
+}
+
+
+
+model PatientProfile {
+  id                 String              @id @default(uuid())
+  userId             String              @unique
+  fullName           String
+  dateOfBirth        DateTime?
+  gender             Gender?
+  bloodGroup         BloodGroup?
+  phone              String?
+  createdAt          DateTime            @default(now())
+  updatedAt          DateTime            @updatedAt
+  appointments       Appointment[]
+  diagnosticBookings DiagnosticBooking[]
+  medicalRecords     MedicalRecord[]
+  user               User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("patient_profiles")
+}
+
+
+
+model DoctorProfile {
+  id                 String                  @id @default(uuid())
+  userId             String                  @unique
+  fullName           String
+  licenseNumber      String                  @unique
+  consultationFee    Decimal                 @db.Decimal(10, 2)
+  verificationStatus VerificationStatus      @default(PENDING)
+  bio                String?
+  createdAt          DateTime                @default(now())
+  updatedAt          DateTime                @updatedAt
+  appointments       Appointment[]
+  exceptions         AvailabilityException[]
+  availabilities     DoctorAvailability[]
+  languages          DoctorLanguage[]
+  locations          DoctorLocation[]
+  user               User                    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  qualifications     DoctorQualification[]
+  specialties        DoctorSpecialty[]
+  recordAccessGrants RecordAccessGrant[]
+
+  @@map("doctor_profiles")
+}
+
+
+
+model UserPreference {
+  userId    String   @id
+  locale    String   @default("en")
+  theme     String   @default("system")
+  updatedAt DateTime @updatedAt
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("user_preferences")
+}
+
+
+
+model Specialty {
+  id          String            @id @default(uuid())
+  name        String            @unique
+  slug        String            @unique
+  description String?
+  icon        String?
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+  doctors     DoctorSpecialty[]
+
+  @@map("specialties")
+}
+
+
+
+model DoctorSpecialty {
+  id          String        @id @default(uuid())
+  doctorId    String
+  specialtyId String
+  isPrimary   Boolean       @default(false)
+  doctor      DoctorProfile @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+  specialty   Specialty     @relation(fields: [specialtyId], references: [id], onDelete: Cascade)
+
+  @@unique([doctorId, specialtyId])
+  @@index([doctorId])
+  @@index([specialtyId])
+  @@map("doctor_specialties")
+}
+
+
+
+model DoctorQualification {
+  id          String        @id @default(uuid())
+  doctorId    String
+  degree      String
+  institution String?
+  year        Int?
+  doctor      DoctorProfile @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+
+  @@index([doctorId])
+  @@map("doctor_qualifications")
+}
+
+
+
+model DoctorLanguage {
+  id           String        @id @default(uuid())
+  doctorId     String
+  languageCode String
+  doctor       DoctorProfile @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+
+  @@unique([doctorId, languageCode])
+  @@index([doctorId])
+  @@map("doctor_languages")
+}
+
+
+
+model DoctorLocation {
+  id             String               @id @default(uuid())
+  doctorId       String
+  organizationId String?
+  name           String
+  address        String?
+  city           String               @default("Lahore")
+  isVirtual      Boolean              @default(false)
+  appointments   Appointment[]
+  availabilities DoctorAvailability[]
+  doctor         DoctorProfile        @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+  organization   Organization?        @relation(fields: [organizationId], references: [id])
+
+  @@index([doctorId])
+  @@index([organizationId])
+  @@map("doctor_locations")
+}
+
+
+
+model DoctorAvailability {
+  id                  String         @id @default(uuid())
+  doctorId            String
+  locationId          String
+  dayOfWeek           DayOfWeek
+  startTime           String
+  endTime             String
+  slotDurationMinutes Int            @default(30)
+  isActive            Boolean        @default(true)
+  doctor              DoctorProfile  @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+  location            DoctorLocation @relation(fields: [locationId], references: [id], onDelete: Cascade)
+
+  @@index([doctorId, dayOfWeek])
+  @@index([locationId])
+  @@map("doctor_availability")
+}
+
+
+
+model AvailabilityException {
+  id          String        @id @default(uuid())
+  doctorId    String
+  date        DateTime      @db.Date
+  isAvailable Boolean       @default(false)
+  startTime   String?
+  endTime     String?
+  reason      String?
+  doctor      DoctorProfile @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+
+  @@unique([doctorId, date])
+  @@index([doctorId])
+  @@map("availability_exceptions")
+}
+
+
+
+model Appointment {
+  id                 String            @id @default(uuid())
+  patientId          String
+  doctorId           String
+  locationId         String
+  organizationId     String?
+  appointmentType    AppointmentType   @default(IN_PERSON)
+  status             AppointmentStatus @default(CONFIRMED)
+  scheduledAt        DateTime
+  endAt              DateTime
+  reason             String?
+  symptoms           String?
+  notes              String?
+  cancellationReason String?
+  cancelledBy        String?
+  cancelledAt        DateTime?
+  createdAt          DateTime          @default(now())
+  updatedAt          DateTime          @updatedAt
+  doctor             DoctorProfile     @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+  location           DoctorLocation    @relation(fields: [locationId], references: [id])
+  organization       Organization?     @relation(fields: [organizationId], references: [id])
+  patient            PatientProfile    @relation(fields: [patientId], references: [id], onDelete: Cascade)
+
+  @@unique([doctorId, scheduledAt])
+  @@index([patientId, scheduledAt])
+  @@index([doctorId, status])
+  @@index([scheduledAt])
+  @@map("appointments")
+}
+
+
+
+model DiagnosticService {
+  id               String                      @id @default(uuid())
+  code             String?                     @unique
+  name             String
+  slug             String                      @unique
+  type             OrgType
+  category         String
+  description      String?
+  translations     Json?
+  shortDescription String?
+  preparation      String?
+  sampleType       String?
+  fastingRequired  Boolean                     @default(false)
+  fastingHours     Int?
+  turnaroundHours  Int                         @default(24)
+  homeCollection   Boolean                     @default(false)
+  basePrice        Decimal?                    @db.Decimal(10, 2)
+  modality         String?
+  searchKeywords   String[]                    @default([])
+  imageUrl         String?
+  isPopular        Boolean                     @default(false)
+  isFeatured       Boolean                     @default(false)
+  isActive         Boolean                     @default(true)
+  createdAt        DateTime                    @default(now())
+  updatedAt        DateTime                    @updatedAt
+  bookings         DiagnosticBooking[]
+  locations        DiagnosticServiceLocation[]
+  packageItems     DiagnosticPackageItem[]
+
+  @@index([type, category])
+  @@index([isActive, isPopular])
+  @@index([modality])
+  @@map("diagnostic_services")
+}
+
+
+
+model DiagnosticLocation {
+  id                     String                      @id @default(uuid())
+  organizationId         String
+  name                   String
+  address                String
+  city                   String                      @default("Karachi")
+  area                   String?
+  postalCode             String?
+  phone                  String?
+  latitude               Float?
+  longitude              Float?
+  supportsHomeCollection Boolean                     @default(false)
+  isActive               Boolean                     @default(true)
+  createdAt              DateTime                    @default(now())
+  updatedAt              DateTime                    @updatedAt
+  organization           Organization                @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  servicePrices          DiagnosticServiceLocation[]
+  bookings               DiagnosticBooking[]
+
+  @@index([organizationId])
+  @@index([city, area])
+  @@map("diagnostic_locations")
+}
+
+
+
+model DiagnosticServiceLocation {
+  id             String              @id @default(uuid())
+  serviceId      String
+  organizationId String
+  locationId     String?
+  price          Decimal             @db.Decimal(10, 2)
+  currency       String              @default("PKR")
+  isAvailable    Boolean             @default(true)
+  organization   Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  location       DiagnosticLocation? @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  service        DiagnosticService   @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+
+  @@unique([serviceId, locationId])
+  @@index([organizationId])
+  @@index([serviceId])
+  @@index([locationId])
+  @@map("diagnostic_service_locations")
+}
+
+
+
+model DiagnosticPackage {
+  id              String                  @id @default(uuid())
+  name            String
+  slug            String                  @unique
+  description     String?
+  category        String
+  type            OrgType
+  imageUrl        String?
+  basePrice       Decimal                 @db.Decimal(10, 2)
+  discountedPrice Decimal?                @db.Decimal(10, 2)
+  totalTests      Int                     @default(0)
+  isFeatured      Boolean                 @default(false)
+  isActive        Boolean                 @default(true)
+  createdAt       DateTime                @default(now())
+  updatedAt       DateTime                @updatedAt
+  items           DiagnosticPackageItem[]
+
+  @@index([type, category])
+  @@index([isActive, isFeatured])
+  @@map("diagnostic_packages")
+}
+
+
+
+model DiagnosticPackageItem {
+  id        String            @id @default(uuid())
+  packageId String
+  serviceId String
+  package   DiagnosticPackage @relation(fields: [packageId], references: [id], onDelete: Cascade)
+  service   DiagnosticService @relation(fields: [serviceId], references: [id], onDelete: Restrict)
+
+  @@unique([packageId, serviceId])
+  @@index([serviceId])
+  @@map("diagnostic_package_items")
+}
+
+
+
+model DiagnosticBooking {
+  id                   String                   @id @default(uuid())
+  bookingNumber        String                   @unique
+  patientId            String
+  serviceId            String
+  organizationId       String
+  diagnosticLocationId String?
+  status               DiagnosticBookingStatus  @default(REQUESTED)
+  scheduledAt          DateTime
+  isHomeCollection     Boolean                  @default(false)
+  collectionAddress    String?
+  notes                String?
+  totalAmount          Decimal                  @db.Decimal(10, 2)
+  cancellationReason   String?
+  cancelledBy          String?
+  cancelledAt          DateTime?
+  createdAt            DateTime                 @default(now())
+  updatedAt            DateTime                 @updatedAt
+  events               DiagnosticBookingEvent[]
+  organization         Organization             @relation(fields: [organizationId], references: [id])
+  diagnosticLocation   DiagnosticLocation?      @relation(fields: [diagnosticLocationId], references: [id], onDelete: SetNull)
+  patient              PatientProfile           @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  service              DiagnosticService        @relation(fields: [serviceId], references: [id])
+  reports              DiagnosticReport[]
+
+  @@index([patientId, status])
+  @@index([organizationId, status])
+  @@index([scheduledAt])
+  @@index([diagnosticLocationId])
+  @@map("diagnostic_bookings")
+}
+
+
+
+model DiagnosticBookingEvent {
+  id        String                  @id @default(uuid())
+  bookingId String
+  status    DiagnosticBookingStatus
+  note      String?
+  actorId   String?
+  createdAt DateTime                @default(now())
+  booking   DiagnosticBooking       @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+
+  @@index([bookingId])
+  @@map("diagnostic_booking_events")
+}
+
+
+
+model FileObject {
+  id               String            @id @default(uuid())
+  storageKey       String            @unique
+  fileName         String
+  mimeType         String
+  sizeBytes        Int
+  checksum         String?
+  uploadedBy       String
+  createdAt        DateTime          @default(now())
+  diagnosticReport DiagnosticReport?
+  uploader         User              @relation(fields: [uploadedBy], references: [id], onDelete: Cascade)
+  medicalRecord    MedicalRecord?
+
+  @@index([uploadedBy])
+  @@map("file_objects")
+}
+
+
+
+model MedicalRecord {
+  id           String                @id @default(uuid())
+  patientId    String
+  fileObjectId String                @unique
+  title        String
+  category     MedicalRecordCategory @default(LAB_REPORT)
+  description  String?
+  recordDate   DateTime              @default(now())
+  createdAt    DateTime              @default(now())
+  updatedAt    DateTime              @updatedAt
+  fileObject   FileObject            @relation(fields: [fileObjectId], references: [id], onDelete: Cascade)
+  patient      PatientProfile        @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  accessGrants RecordAccessGrant[]
+
+  @@index([patientId, category])
+  @@map("medical_records")
+}
+
+
+
+model RecordAccessGrant {
+  id                String        @id @default(uuid())
+  recordId          String
+  grantedToDoctorId String
+  expiresAt         DateTime
+  revokedAt         DateTime?
+  revokedBy         String?
+  createdAt         DateTime      @default(now())
+  doctor            DoctorProfile @relation(fields: [grantedToDoctorId], references: [id], onDelete: Cascade)
+  record            MedicalRecord @relation(fields: [recordId], references: [id], onDelete: Cascade)
+
+  @@index([recordId, grantedToDoctorId])
+  @@index([grantedToDoctorId, expiresAt])
+  @@map("record_access_grants")
+}
+
+
+
+model DiagnosticReport {
+  id           String            @id @default(uuid())
+  bookingId    String
+  fileObjectId String            @unique
+  reportNotes  String?
+  releasedAt   DateTime          @default(now())
+  releasedBy   String?
+  booking      DiagnosticBooking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  fileObject   FileObject        @relation(fields: [fileObjectId], references: [id], onDelete: Cascade)
+
+  @@index([bookingId])
+  @@map("diagnostic_reports")
+}
+
+
+
+model Notification {
+  id         String           @id @default(uuid())
+  userId     String
+  title      String
+  message    String
+  type       NotificationType @default(SYSTEM)
+  entityType String?
+  entityId   String?
+  isRead     Boolean          @default(false)
+  createdAt  DateTime         @default(now())
+  user       User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isRead])
+  @@map("notifications")
+}
+
+
+
+model AuditEvent {
+  id             String        @id @default(uuid())
+  actorType      ActorType
+  actorId        String?
+  action         String
+  entityType     String
+  entityId       String?
+  organizationId String?
+  metadata       Json?
+  ipAddress      String?
+  createdAt      DateTime      @default(now())
+  actor          User?         @relation(fields: [actorId], references: [id])
+  organization   Organization? @relation(fields: [organizationId], references: [id])
+
+  @@index([actorId, createdAt])
+  @@index([entityType, entityId, createdAt])
+  @@index([action, createdAt])
+  @@map("audit_events")
+}
+
+
+
+model ConsentRecord {
+  id          String    @id @default(uuid())
+  patientId   String
+  consentType String
+  version     String
+  grantedAt   DateTime  @default(now())
+  withdrawnAt DateTime?
+  patient     User      @relation(fields: [patientId], references: [id], onDelete: Cascade)
+
+  @@index([patientId, consentType])
+  @@map("consent_records")
+}
+
+
+
+model Faq {
+  id          String   @id @default(uuid())
+  slug        String   @unique
+  category    String
+  question    Json
+  answer      Json
+  isQuick     Boolean  @default(true)
+  isPublished Boolean  @default(true)
+  sortOrder   Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([isPublished, isQuick, sortOrder])
+  @@index([category])
+  @@map("faqs")
+}
+
+
+
+enum UserStatus {
+  ACTIVE
+  PENDING
+  SUSPENDED
+  DEACTIVATED
+}
+
+
+
+enum OrgType {
+  CLINIC
+  LAB
+  RADIOLOGY
+}
+
+
+
+enum OrgStatus {
+  ACTIVE
+  PENDING_VERIFICATION
+  SUSPENDED
+}
+
+
+
+enum VerificationStatus {
+  PENDING
+  VERIFIED
+  REJECTED
+  SUSPENDED
+}
+
+
+
+enum Gender {
+  MALE
+  FEMALE
+  OTHER
+  PREFER_NOT_TO_SAY
+}
+
+
+
+enum BloodGroup {
+  A_POSITIVE
+  A_NEGATIVE
+  B_POSITIVE
+  B_NEGATIVE
+  AB_POSITIVE
+  AB_NEGATIVE
+  O_POSITIVE
+  O_NEGATIVE
+  UNKNOWN
+}
+
+
+
+enum ActorType {
+  USER
+  AGENT
+  SYSTEM
+  WORKER
+}
+
+
+
+enum AppointmentType {
+  IN_PERSON
+  VIDEO
+}
+
+
+
+enum AppointmentStatus {
+  REQUESTED
+  CONFIRMED
+  COMPLETED
+  CANCELLED
+  NO_SHOW
+}
+
+
+
+enum DayOfWeek {
+  MONDAY
+  TUESDAY
+  WEDNESDAY
+  THURSDAY
+  FRIDAY
+  SATURDAY
+  SUNDAY
+}
+
+
+
+enum NotificationType {
+  APPOINTMENT_REQUESTED
+  APPOINTMENT_CONFIRMED
+  APPOINTMENT_CANCELLED
+  APPOINTMENT_REMINDER
+  SYSTEM
+  DIAGNOSTIC_BOOKED
+  DIAGNOSTIC_STATUS_UPDATED
+  REPORT_READY
+  RECORD_SHARED
+}
+
+
+
+enum DiagnosticBookingStatus {
+  REQUESTED
+  CONFIRMED
+  SAMPLE_COLLECTED
+  PROCESSING
+  COMPLETED
+  CANCELLED
+}
+
+
+
+enum MedicalRecordCategory {
+  LAB_REPORT
+  RADIOLOGY_IMAGE
+  PRESCRIPTION
+  DISCHARGE_SUMMARY
+  VACCINATION
+  OTHER
+}
+
+
